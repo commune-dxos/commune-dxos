@@ -13,6 +13,8 @@ import {
   Hourglass,
   Inbox,
   LibraryBig,
+  PackagePlus,
+  ShieldCheck,
   UserCheck,
   X,
   type LucideIcon,
@@ -161,6 +163,24 @@ export function ThanhBenCanBo({ className, onChon }: { className?: string; onCho
           <MucMenu den={`${GOC_CAN_BO}/wiki`} nhan="Wiki văn bản" bieuTuong={LibraryBig} dangMo={pathname.startsWith(`${GOC_CAN_BO}/wiki`)} onChon={onChon} />
         </Nhom>
         <Nhom nhan="Khác">
+          {vaiTro === "lanh_dao" && (
+            <MucMenu
+              den={`${GOC_CAN_BO}/kiem-toan`}
+              nhan="Kiểm toán & Xác minh"
+              bieuTuong={ShieldCheck}
+              dangMo={duong === `${GOC_CAN_BO}/kiem-toan`}
+              onChon={onChon}
+            />
+          )}
+          {vaiTro === "lanh_dao" && (
+            <MucMenu
+              den={`${GOC_CAN_BO}/goi-thu-tuc`}
+              nhan="Gói thủ tục"
+              bieuTuong={PackagePlus}
+              dangMo={duong === `${GOC_CAN_BO}/goi-thu-tuc`}
+              onChon={onChon}
+            />
+          )}
           {vaiTro === "lanh_dao" && <MucMenu den={DUONG_BAO_CAO} nhan="Báo cáo hiệu suất" bieuTuong={ChartColumn} ngoai />}
           <MucMenu den="/" nhan="Cổng công dân" bieuTuong={ExternalLink} ngoai />
         </Nhom>

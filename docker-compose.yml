@@ -150,7 +150,7 @@ services:
         condition: service_completed_successfully
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
-      interval: 5s
+      interval: 20s
       timeout: 5s
       retries: 20
     restart: unless-stopped
@@ -479,7 +479,7 @@ services:
       DXOS_KY_SO_TEN: ${DXOS_KY_SO_TEN:-UBND xã Mẫu – Bộ phận Một cửa}
       # Đọc giấy tờ (#93): dịch vụ OCR của nền tảng (profile ai). Không chạy thì chức năng đọc trả 503, hồ sơ vẫn nộp được.
       DXOS_OCR_URL: http://ocr:8000
-      DXOS_OCR_TIMEOUT: ${DXOS_OCR_TIMEOUT:-120}
+      DXOS_OCR_TIMEOUT: ${DXOS_OCR_TIMEOUT:-300}
       # Wiki văn bản (#95): chu kỳ dựng lại chỉ mục Meilisearch từ CSDL (giây).
       DXOS_WIKI_DONG_BO_GIAY: ${DXOS_WIKI_DONG_BO_GIAY:-300}
       # pyHanko (tzlocal) cần múi giờ hệ thống; giờ Việt Nam trên giấy tờ tính bằng offset cố định.
@@ -510,11 +510,12 @@ services:
       clamav:
         condition: service_started
     healthcheck:
+      # Dùng python kiểm cổng; interval 20s giảm tải CPU khi chạy nhiều dịch vụ trên cùng VPS.
       test:
         - CMD-SHELL
         - >-
           python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"
-      interval: 5s
+      interval: 20s
       timeout: 5s
       retries: 20
     restart: unless-stopped
@@ -548,7 +549,7 @@ services:
       - "8080"
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
-      interval: 5s
+      interval: 20s
       timeout: 3s
       retries: 20
     restart: unless-stopped
@@ -662,7 +663,7 @@ services:
     healthcheck:
       # Image không có shell: dùng CLI của chính Garage (kết nối RPC tới nút cục bộ).
       test: ["CMD", "/garage", "status"]
-      interval: 5s
+      interval: 20s
       timeout: 5s
       retries: 20
     restart: unless-stopped
@@ -730,7 +731,7 @@ services:
     healthcheck:
       # `bao status` thoát 0 chỉ khi đã khởi tạo và đã unseal.
       test: ["CMD", "bao", "status"]
-      interval: 5s
+      interval: 20s
       timeout: 5s
       retries: 30
     restart: unless-stopped
@@ -860,10 +861,10 @@ services:
       rabbitmq-secrets:
         condition: service_completed_successfully
     healthcheck:
-      # Nút chạy và mọi listener (AMQP, STOMP, HTTP API) nhận kết nối.
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
-      interval: 10s
-      timeout: 10s
+      # Nút chạy và mọi listener (AMQP, STOMP, HTTP API) nhận kết nối; dùng nc tránh spawn VM Erlang mỗi 10s.
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 5672 && nc -z 127.0.0.1 61613 && nc -z 127.0.0.1 15672"]
+      interval: 20s
+      timeout: 5s
       retries: 30
       start_period: 20s
     restart: unless-stopped
@@ -925,7 +926,7 @@ services:
         condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "curl", "-sf", "--cacert", "/home/step/certs/root_ca.crt", "https://localhost:9000/health"]
-      interval: 5s
+      interval: 20s
       timeout: 5s
       retries: 30
     restart: unless-stopped
@@ -1020,7 +1021,7 @@ services:
         condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "curl", "-sf", "http://localhost:7700/health"]
-      interval: 5s
+      interval: 20s
       timeout: 5s
       retries: 30
     restart: unless-stopped
@@ -1102,11 +1103,12 @@ services:
       nap-tri-thuc:
         condition: service_completed_successfully
     healthcheck:
+      # Dùng python kiểm cổng; interval 20s giảm tải CPU khi chạy nhiều dịch vụ trên cùng VPS.
       test:
         - CMD-SHELL
         - >-
           python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"
-      interval: 5s
+      interval: 20s
       timeout: 5s
       retries: 20
     restart: unless-stopped
@@ -1223,8 +1225,8 @@ services:
     image: commune-dxos/ocr:local
     profiles: [ai]
     environment:
-      # ONNX Runtime dùng bấy nhiêu luồng CPU (laptop 16 GB chạy cùng lõi).
-      OMP_NUM_THREADS: ${DXOS_OCR_LUONG:-4}
+      # ONNX Runtime dùng bấy nhiêu luồng CPU (2 luồng + tắt spin tránh tranh chấp CPU trên VPS).
+      OMP_NUM_THREADS: ${DXOS_OCR_LUONG:-2}
     read_only: true
     tmpfs:
       - /tmp
@@ -1238,7 +1240,7 @@ services:
         - CMD-SHELL
         - >-
           python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"
-      interval: 5s
+      interval: 20s
       timeout: 5s
       retries: 30
       start_period: 20s

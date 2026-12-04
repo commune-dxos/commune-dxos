@@ -38,7 +38,7 @@ PORT = int(os.environ.get("PORT", "8000"))
 THU_MUC = os.environ.get("OCR_THU_MUC_MO_HINH", "/nen-tang/ocr/mo-hinh")
 TOI_DA_BYTE = int(os.environ.get("OCR_TOI_DA_BYTE", str(10 * 1024 * 1024)))
 CANH_TOI_DA = int(os.environ.get("OCR_CANH_TOI_DA", "2000"))
-LUONG = int(os.environ.get("OMP_NUM_THREADS", "4"))
+LUONG = int(os.environ.get("OMP_NUM_THREADS", "2"))
 
 # Tham số của PP-OCRv5_mobile_det (inference.yml của PaddlePaddle/PP-OCRv5_mobile_det): DetResizeForTest
 # resize_long 960 kiểu "max", NormalizeImage ImageNet trên ảnh BGR, DBPostProcess.
@@ -78,6 +78,9 @@ def nap_mo_hinh():
     tuy_chon = ort.SessionOptions()
     tuy_chon.intra_op_num_threads = LUONG
     tuy_chon.inter_op_num_threads = 1
+    # Tắt busy-wait spin để tránh treo/chậm hàng chục lần khi chạy trên VPS có CPU steal hoặc nhiều container.
+    tuy_chon.add_session_config_entry("session.intra_op.allow_spinning", "0")
+    tuy_chon.add_session_config_entry("session.inter_op.allow_spinning", "0")
 
     def phien(ten):
         return ort.InferenceSession(os.path.join(THU_MUC, ten), tuy_chon, providers=["CPUExecutionProvider"])

@@ -16,6 +16,8 @@ import { docVaiTro, vaiTroCanBo } from "./lib/quyen";
 import { ChiTietHoSo } from "./pages/chi-tiet-ho-so";
 import { ChuaDangNhap, DangNhapXongCanBo, KhongCoQuyen, KhongThayTrang } from "./pages/cong-vao";
 import { HopViec } from "./pages/hop-viec";
+import { GoiThuTucTrang } from "./pages/goi-thu-tuc";
+import { KiemToanTrang } from "./pages/kiem-toan";
 import { LichCongTacTrang } from "./pages/lich-cong-tac";
 import { SoVanBan } from "./pages/so-van-ban";
 import { HopThongBao } from "./pages/thong-bao";
@@ -48,6 +50,8 @@ function CongVao() {
           <Route path="wiki/moi" element={<SoanWiki />} />
           <Route path="wiki/:id" element={<ChiTietWiki />} />
           <Route path="wiki/:id/sua" element={<SoanWiki />} />
+          <Route path="kiem-toan" element={vaiTro === "lanh_dao" ? <KiemToanTrang /> : <Navigate to=".." replace />} />
+          <Route path="goi-thu-tuc" element={vaiTro === "lanh_dao" ? <GoiThuTucTrang /> : <Navigate to=".." replace />} />
           <Route path="thong-bao" element={vaiTro === "van_thu" ? <Navigate to="../van-ban" replace /> : <HopThongBao />} />
           <Route path="*" element={<KhongThayTrang />} />
         </Route>
