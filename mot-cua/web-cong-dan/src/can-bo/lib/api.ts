@@ -718,4 +718,100 @@ export class ApiCanBo {
       body: JSON.stringify({ bien }),
     });
   }
+
+  dsGoiThuTuc() {
+    return this.lay<DanhSachGoiThuTuc>("/files/goi-thu-tuc");
+  }
+
+  napGoiMau(tenMau: string) {
+    return goiGateway<KetQuaNapGoi>(this.cauHinh, this.goi, `/files/goi-thu-tuc/nap?mau=${encodeURIComponent(tenMau)}`, {
+      method: "POST",
+      token: this.token,
+    });
+  }
+
+  napGoiZip(tep: File) {
+    return goiGateway<KetQuaNapGoi>(this.cauHinh, this.goi, `/files/goi-thu-tuc/nap?ten=${encodeURIComponent(tep.name)}`, {
+      method: "POST",
+      token: this.token,
+      headers: { "Content-Type": "application/zip" },
+      body: tep,
+    });
+  }
+
+  rutGoiThuTuc(tenGoi: string) {
+    return goiGateway<KetQuaRutGoi>(this.cauHinh, this.goi, `/files/goi-thu-tuc/${encodeURIComponent(tenGoi)}/rut`, {
+      method: "POST",
+      token: this.token,
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+  }
+
+  xacMinhKiemToan() {
+    return this.lay<KetQuaKiemToan>("/api/rpc/xac_minh_kiem_toan");
+  }
+
+  nhatKyKiemToan(soLuong = 20) {
+    return this.lay<BanGhiKiemToan[]>(`/api/nhat_ky_kiem_toan?order=stt.desc&limit=${soLuong}`);
+  }
+}
+
+export interface KetQuaKiemToan {
+  hopLe: boolean;
+  sttCuoi: number;
+  bamCuoi: string;
+  dauChuoi?: { stt: number; bam: string } | null;
+  loi?: { stt: number; loai: string; moTa: string } | null;
+}
+
+export interface BanGhiKiemToan {
+  stt: number;
+  luc: string;
+  hanh_dong: string;
+  doi_tuong: string;
+  doi_tuong_id: string | null;
+  vai_tro: string;
+  nguon: string;
+  bam: string;
+  bam_truoc: string;
+}
+
+export interface ThuTucGoi {
+  id: string;
+  ma: string;
+  ten: string;
+  goi: string | null;
+  quy_trinh: string | null;
+  so_ngay_xu_ly: number;
+  goi_sha256: string | null;
+  nap_luc: string | null;
+  linh_vuc: { ma: string; ten: string } | null;
+}
+
+export interface GoiMauInfo {
+  goi: string;
+  tep: string[];
+  noiDung: Record<string, string>;
+}
+
+export interface DanhSachGoiThuTuc {
+  thuTuc: ThuTucGoi[];
+  goiMau: GoiMauInfo[];
+}
+
+export interface KetQuaNapGoi {
+  goi: string;
+  ma: string;
+  ten: string;
+  quyTrinh: string;
+  soNgayXuLy: number;
+  bpmnTrangThai: "moi" | "khong_doi";
+  moi: boolean;
+  soThanhPhan: number;
+}
+
+export interface KetQuaRutGoi {
+  goi: string;
+  daRut: string[];
 }

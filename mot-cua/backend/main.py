@@ -112,22 +112,28 @@ import base64
 import datetime
 import hashlib
 import hmac
+import io
 import json
 import logging
 import os
 import re
+import tempfile
 import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import bimat
 import doc_giay_to
+import goi_mau
+import goi_thu_tuc
 import hop_thu
 import ky_so
+import nap_thu_tuc
 import poka_yoke
 import su_kien
 import tep
@@ -155,7 +161,7 @@ GOTENBERG_URL = os.environ.get("DXOS_GOTENBERG_URL", "http://gotenberg:3000")
 # Dịch vụ OCR của nền tảng (#93, profile ai). Không chạy profile ai thì không gọi được: chức năng đọc giấy tờ trả
 # 503, nộp và xử lý hồ sơ vẫn bình thường.
 OCR_URL = os.environ.get("DXOS_OCR_URL", "http://ocr:8000").rstrip("/")
-OCR_TIMEOUT = int(os.environ.get("DXOS_OCR_TIMEOUT", "120"))
+OCR_TIMEOUT = int(os.environ.get("DXOS_OCR_TIMEOUT", "300"))
 # Wiki văn bản (#95): chu kỳ dựng lại chỉ mục Meilisearch từ CSDL (giây).
 WIKI_DONG_BO_GIAY = int(os.environ.get("DXOS_WIKI_DONG_BO_GIAY", "300"))
 
@@ -1116,6 +1122,54 @@ LOAI_GIAY_TO = doc_giay_to.doc_loai()
 _COT_DOC = ("tep_id,ho_so_id,loai,trang_thai,truong_may,mo_hinh,doc_luc,loi_doc,truong_cong_dan,khai_luc,"
             "truong_xac_nhan,truong_da_sua,xac_nhan_boi_sub,xac_nhan_luc")
 _ANH = {"image/png": "png", "image/jpeg": "jpeg"}
+_TAC_VU_DOC = {}
+_KHOA_TAC_VU = threading.Lock()
+_TAC_VU_TTL = 600
+_TAC_VU_TOI_DA = 200
+
+
+def _tao_tac_vu_doc(sub, chay_fn):
+    """Chạy tác vụ OCR ở luồng nền để tránh quá hạn 100s của proxy/trình duyệt; trả 202 kèm tac_vu_id."""
+    tid = str(uuid.uuid4())
+    luc = time.monotonic()
+    with _KHOA_TAC_VU:
+        het_han = [k for k, v in _TAC_VU_DOC.items() if luc - v["luc"] > _TAC_VU_TTL]
+        for k in het_han:
+            del _TAC_VU_DOC[k]
+        while len(_TAC_VU_DOC) >= _TAC_VU_TOI_DA:
+            del _TAC_VU_DOC[next(iter(_TAC_VU_DOC))]
+        _TAC_VU_DOC[tid] = {"sub": sub, "trang_thai": "dang_doc", "luc": luc}
+
+    def chay():
+        try:
+            kq = chay_fn()
+            cap_nhat = {"trang_thai": "xong", "ket_qua": kq, "luc": time.monotonic()}
+        except Loi as e:
+            cap_nhat = {"trang_thai": "loi", "status": e.status, "loi": e.thong_diep, "luc": time.monotonic()}
+        except Exception:  # noqa: BLE001
+            log.exception("tác vụ OCR %s lỗi", tid)
+            cap_nhat = {"trang_thai": "loi", "status": 500, "loi": "Lỗi nội bộ", "luc": time.monotonic()}
+        with _KHOA_TAC_VU:
+            if tid in _TAC_VU_DOC:
+                _TAC_VU_DOC[tid].update(cap_nhat)
+
+    threading.Thread(target=chay, name="doc-tac-vu", daemon=True).start()
+    return 202, {"tac_vu_id": tid, "trang_thai": "dang_doc"}
+
+
+def trang_thai_tac_vu_doc(token, claims, tac_vu_id):
+    """Kiểm tiến độ/kết quả tác vụ OCR bất đồng bộ của chính người gọi."""
+    with _KHOA_TAC_VU:
+        viec = dict(_TAC_VU_DOC.get(tac_vu_id) or {})
+    if not viec:
+        raise Loi(404, "Không thấy tác vụ đọc giấy tờ")
+    if viec["sub"] != claims["sub"]:
+        raise Loi(403, "Không có quyền xem tác vụ đọc giấy tờ này")
+    if viec["trang_thai"] == "xong":
+        return 200, {"tac_vu_id": tac_vu_id, "trang_thai": "xong", "ket_qua": viec["ket_qua"]}
+    if viec["trang_thai"] == "loi":
+        return 200, {"tac_vu_id": tac_vu_id, "trang_thai": "loi", "status": viec["status"], "loi": viec["loi"]}
+    return 200, {"tac_vu_id": tac_vu_id, "trang_thai": "dang_doc"}
 
 
 def goi_ocr(du_lieu):
@@ -1132,7 +1186,10 @@ def goi_ocr(du_lieu):
             raise Loi(422, "Không đọc được chữ trên ảnh này. Hãy chụp lại rõ, thẳng, đủ sáng") from None
         log.error("dịch vụ OCR → %s", e.code)
         raise Loi(502, "Dịch vụ đọc giấy tờ trả lỗi") from None
-    except (urllib.error.URLError, TimeoutError, ValueError) as e:
+    except TimeoutError as e:
+        log.warning("dịch vụ OCR quá thời gian chờ: %s", e)
+        raise Loi(504, "Dịch vụ OCR đang bận hoặc xử lý quá lâu, vui lòng thử lại sau ít phút") from None
+    except (urllib.error.URLError, ValueError) as e:
         log.warning("không gọi được dịch vụ OCR: %s", e)
         raise Loi(503, "Chức năng đọc giấy tờ chưa bật trên máy chủ này (dịch vụ OCR, profile ai)") from None
 
@@ -1215,6 +1272,11 @@ def doc_thu(token, claims, req):
         log.warning("chặn ảnh nhiễm %s gửi đọc thử của %s", ma_doc, claims["sub"])
         raise Loi(422, "Tệp chứa mã độc, đã từ chối", {"maDoc": ma_doc})
     tep.kiem_magic(duoi, du_lieu)
+    if req.query.get("nen") == "1":
+        def chay():
+            truong, _, mo_hinh = _doc_va_trich(du_lieu, loai)
+            return {"loai": loai, "truong": truong, "mo_hinh": mo_hinh}
+        return _tao_tac_vu_doc(claims["sub"], chay)
     truong, _, mo_hinh = _doc_va_trich(du_lieu, loai)
     return 200, {"loai": loai, "truong": truong, "mo_hinh": mo_hinh}
 
@@ -1253,20 +1315,27 @@ def _can_bo_xem_tep(token, claims, tep_id):
     return r
 
 
-def doc_lai(token, claims, tep_id):
-    """Cán bộ cho máy đọc lại tệp đã lưu (đồng bộ) – ví dụ khi OCR mới bật hay lần đọc nền lỗi."""
-    r = _can_bo_xem_tep(token, claims, tep_id)
-    loai = _loai_cua(r)
-    if r["loai_mime"] not in _ANH:
-        raise Loi(415, "Chỉ đọc được ảnh JPG hoặc PNG")
-    truong, dong, mo_hinh = _doc_va_trich(s3_doc(r["object_key"]), loai)
+def _doc_lai_va_ghi(du_lieu, tep_id, ho_so_id, loai):
+    truong, dong, mo_hinh = _doc_va_trich(du_lieu, loai)
     try:
-        return 200, _ghi_doc({"tep_id": tep_id, "ho_so_id": r["ho_so_id"], "loai": loai, "truong_may": truong,
-                              "dong_may": dong, "mo_hinh": mo_hinh})
+        return _ghi_doc({"tep_id": tep_id, "ho_so_id": ho_so_id, "loai": loai, "truong_may": truong,
+                         "dong_may": dong, "mo_hinh": mo_hinh})
     except Loi as e:
         if e.status == 403:
             raise Loi(409, "Giấy tờ đã được xác nhận, không đọc lại") from None
         raise
+
+
+def doc_lai(token, claims, tep_id, nen=False):
+    """Cán bộ cho máy đọc lại tệp đã lưu – ví dụ khi OCR mới bật hay lần đọc nền lỗi."""
+    r = _can_bo_xem_tep(token, claims, tep_id)
+    loai = _loai_cua(r)
+    if r["loai_mime"] not in _ANH:
+        raise Loi(415, "Chỉ đọc được ảnh JPG hoặc PNG")
+    du_lieu = s3_doc(r["object_key"])
+    if nen:
+        return _tao_tac_vu_doc(claims["sub"], lambda: _doc_lai_va_ghi(du_lieu, tep_id, r["ho_so_id"], loai))
+    return 200, _doc_lai_va_ghi(du_lieu, tep_id, r["ho_so_id"], loai)
 
 
 def xac_nhan_giay_to(token, claims, body, tep_id):
@@ -1417,15 +1486,152 @@ ROUTES = [
     ("GET", re.compile(rf"/files/van-ban/({UUID})"), False, lambda tk, c, r, m: xem_van_ban(tk, c, r, m[1])),
     # Đọc giấy tờ bằng OCR, cán bộ xác nhận (#93).
     ("GET", re.compile(r"/files/doc-giay-to/loai"), False, lambda tk, c, r, m: ds_loai_giay_to(tk, c, r)),
+    ("GET", re.compile(rf"/files/doc-giay-to/tac-vu/({UUID})"), False,
+     lambda tk, c, r, m: trang_thai_tac_vu_doc(tk, c, m[1])),
     ("POST", re.compile(r"/files/doc-giay-to"), False, lambda tk, c, r, m: doc_thu(tk, c, r)),
     ("POST", re.compile(rf"/files/tep/({UUID})/khai"), True, lambda tk, c, b, m: khai_giay_to(tk, c, b, m[1])),
-    ("POST", re.compile(rf"/files/tep/({UUID})/doc"), True, lambda tk, c, b, m: doc_lai(tk, c, m[1])),
+    ("POST", re.compile(rf"/files/tep/({UUID})/doc"), True, lambda tk, c, b, m: doc_lai(tk, c, m[1], bool(b.get("nen")))),
     ("POST", re.compile(rf"/files/tep/({UUID})/xac-nhan"), True, lambda tk, c, b, m: xac_nhan_giay_to(tk, c, b, m[1])),
     # Wiki văn bản nội bộ cho cán bộ (#95).
     ("GET", re.compile(r"/files/wiki/tim"), False, lambda tk, c, r, m: tim_wiki(tk, c, r)),
     ("POST", re.compile(r"/files/wiki"), True, lambda tk, c, b, m: ghi_wiki(tk, c, b)),
     ("POST", re.compile(rf"/files/wiki/({UUID})"), True, lambda tk, c, b, m: ghi_wiki(tk, c, b, m[1])),
+    # Quản lý cắm / rút gói thủ tục cho lãnh đạo.
+    ("GET", re.compile(r"/files/goi-thu-tuc"), False, lambda tk, c, r, m: ds_goi_thu_tuc(tk, c, r)),
+    ("POST", re.compile(r"/files/goi-thu-tuc/nap"), False, lambda tk, c, r, m: nap_goi_thu_tuc(tk, c, r)),
+    ("POST", re.compile(r"/files/goi-thu-tuc/([a-z0-9][a-z0-9-]{0,62})/rut"), True,
+     lambda tk, c, b, m: rut_goi_thu_tuc(tk, c, m[1])),
 ]
+
+
+def _kiem_lanh_dao_goi(claims):
+    if vai_tro(claims) != "lanh_dao":
+        raise Loi(403, "Chỉ lãnh đạo xã được cắm hoặc rút gói thủ tục")
+
+
+def ds_goi_thu_tuc(token, claims, req):
+    """Danh sách thủ tục hiện hành (kèm trạng thái gói đã cắm) và các gói mẫu tích hợp sẵn."""
+    _kiem_lanh_dao_goi(claims)
+    rows = pgrst(
+        token,
+        "GET",
+        "/thu_tuc?select=id,ma,ten,goi,quy_trinh,so_ngay_xu_ly,goi_sha256,nap_luc,linh_vuc:linh_vuc_id(ma,ten)&order=ma",
+    )
+    mau = [
+        {"goi": ten, "tep": sorted(tep_map.keys()), "noiDung": tep_map}
+        for ten, tep_map in goi_mau.GOI_MAU.items()
+    ]
+    return 200, {"thuTuc": rows, "goiMau": mau}
+
+
+def _giai_nen_goi(raw_zip, goc, ten_mac_dinh):
+    """Giải nén tệp .zip chứa 5 tệp bắt buộc của gói vào goc/<ten_goi>/; chặn path traversal."""
+    try:
+        zf = zipfile.ZipFile(io.BytesIO(raw_zip))
+    except zipfile.BadZipFile:
+        raise Loi(415, "Tệp tải lên không phải định dạng .zip hợp lệ") from None
+    with zf:
+        thanh_vien = [
+            info for info in zf.infolist()
+            if not info.is_dir() and not info.filename.startswith("__MACOSX/")
+        ]
+        if not thanh_vien:
+            raise Loi(422, "Tệp .zip rỗng")
+        tong = sum(info.file_size for info in thanh_vien)
+        if tong > 5 * 1024 * 1024:
+            raise Loi(413, "Nội dung giải nén vượt 5 MB")
+        ten_goi = ten_mac_dinh
+        tep_map = {}
+        for info in thanh_vien:
+            parts = [p for p in info.filename.replace("\\", "/").split("/") if p and p != "."]
+            if any(p == ".." for p in parts):
+                raise Loi(422, "Đường dẫn trong tệp .zip không hợp lệ")
+            if len(parts) == 2:
+                ten_goi = parts[0]
+                ten_tep = parts[1]
+            elif len(parts) == 1:
+                ten_tep = parts[0]
+            else:
+                continue
+            if ten_tep in goi_thu_tuc.TEP_BAT_BUOC:
+                tep_map[ten_tep] = zf.read(info)
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", ten_goi):
+            ten_goi = re.sub(r"[^a-z0-9-]+", "-", ten_goi.lower()).strip("-") or "goi-moi"
+        duong = os.path.join(goc, ten_goi)
+        os.makedirs(duong, exist_ok=True)
+        for ten_tep, data in tep_map.items():
+            with open(os.path.join(duong, ten_tep), "wb") as f:
+                f.write(data)
+        return ten_goi, duong
+
+
+def nap_goi_thu_tuc(token, claims, req):
+    """Cắm nóng một gói thủ tục (từ ?mau=<tên> hoặc body .zip): kiểm gói → deploy BPMN → cập nhật danh mục."""
+    _kiem_lanh_dao_goi(claims)
+    mau = (req.query.get("mau") or "").strip()
+    with tempfile.TemporaryDirectory(prefix="dxos-goi-") as td:
+        if mau:
+            if mau not in goi_mau.GOI_MAU:
+                raise Loi(404, f"Không có gói mẫu '{mau}'")
+            duong = os.path.join(td, mau)
+            os.makedirs(duong, exist_ok=True)
+            for ten_tep, nd in goi_mau.GOI_MAU[mau].items():
+                with open(os.path.join(duong, ten_tep), "w", encoding="utf-8") as f:
+                    f.write(nd)
+        else:
+            n = _so(req.headers.get("Content-Length") or 0, "Content-Length")
+            if n <= 0:
+                raise Loi(400, "Thiếu tệp .zip gói thủ tục")
+            if n > 5 * 1024 * 1024:
+                raise Loi(413, "Tệp .zip vượt 5 MB")
+            raw = req.rfile.read(n)
+            ten_goi_hint = (req.query.get("ten") or "goi-moi").removesuffix(".zip")
+            _, duong = _giai_nen_goi(raw, td, ten_goi_hint)
+
+        goi, loi = goi_thu_tuc.kiem_goi(duong)
+        if loi:
+            raise Loi(422, "Gói thủ tục chưa hợp lệ", {"chiTiet": loi})
+
+    try:
+        kn = nap_thu_tuc.KetNoi()
+        trang_thai_bpmn = nap_thu_tuc.deploy(kn, goi)
+        du_lieu = {k: v for k, v in goi.items() if k not in ("bpmn", "bpmn_sha256")}
+        kq = kn.rpc("nap_thu_tuc", {"p_goi": du_lieu})
+    except nap_thu_tuc.LoiGoi as e:
+        raise Loi(422, str(e)) from None
+    except nap_thu_tuc.LoiHaTang as e:
+        log.error("nạp gói thủ tục lỗi hạ tầng: %s", e)
+        raise Loi(502, f"Không nạp được gói thủ tục: {e}") from None
+
+    log.info("lãnh đạo %s nạp gói %s (%s): BPMN %s", claims["sub"], goi["goi"], goi["ma"], trang_thai_bpmn)
+    return 200, {
+        "goi": goi["goi"],
+        "ma": goi["ma"],
+        "ten": goi["ten"],
+        "quyTrinh": goi["quy_trinh"],
+        "soNgayXuLy": goi["so_ngay_xu_ly"],
+        "bpmnTrangThai": trang_thai_bpmn,
+        "moi": bool((kq or {}).get("moi")),
+        "soThanhPhan": (kq or {}).get("soThanhPhan", 0),
+    }
+
+
+def rut_goi_thu_tuc(token, claims, ten_goi):
+    """Rút nóng một gói thủ tục khỏi danh mục (giữ nguyên hồ sơ cũ đã nộp)."""
+    _kiem_lanh_dao_goi(claims)
+    rows = pgrst(token, "GET", "/thu_tuc?goi=not.is.null&select=goi")
+    hien_co = [r["goi"] for r in rows if r.get("goi")]
+    if ten_goi not in hien_co:
+        raise Loi(404, f"Gói '{ten_goi}' hiện không có trong danh mục")
+    con_lai = [g for g in hien_co if g != ten_goi]
+    try:
+        kn = nap_thu_tuc.KetNoi()
+        da_rut = kn.rpc("rut_goi_vang", {"p_con_lai": con_lai})
+    except nap_thu_tuc.LoiHaTang as e:
+        log.error("rút gói thủ tục lỗi hạ tầng: %s", e)
+        raise Loi(502, f"Không rút được gói thủ tục: {e}") from None
+    log.info("lãnh đạo %s rút gói %s → %s", claims["sub"], ten_goi, da_rut)
+    return 200, {"goi": ten_goi, "daRut": da_rut or []}
 
 
 class Handler(BaseHTTPRequestHandler):

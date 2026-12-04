@@ -48,6 +48,10 @@ upstreams:
   # Backend riêng của Tầng 2 DXOS_TANG2 (tên dịch vụ chung, không gắn tên nghiệp vụ).
   - id: mot-cua-api
     type: roundrobin
+    timeout:
+      connect: 5
+      send: 30
+      read: 180
     nodes:
       "mot-cua-api:8000": 1
 

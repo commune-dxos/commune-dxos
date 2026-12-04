@@ -22,10 +22,14 @@ function TieuDeTrang() {
   const thongBao = useMatch(`${GOC_CAN_BO}/thong-bao`);
   const wiki = useMatch(`${GOC_CAN_BO}/wiki/*`);
   const lich = useMatch(`${GOC_CAN_BO}/lich`);
+  const kiemToan = useMatch(`${GOC_CAN_BO}/kiem-toan`);
+  const goiThuTuc = useMatch(`${GOC_CAN_BO}/goi-thu-tuc`);
   const { viec, hoSoDangXem } = useDuLieuCanBo();
   if (soVanBan) return <span className="truncate font-semibold">Sổ văn bản</span>;
   if (wiki) return <span className="truncate font-semibold">Wiki văn bản</span>;
   if (lich) return <span className="truncate font-semibold">Lịch công tác</span>;
+  if (kiemToan) return <span className="truncate font-semibold">Kiểm toán & Xác minh chữ ký</span>;
+  if (goiThuTuc) return <span className="truncate font-semibold">Gói thủ tục (Cắm / Rút nóng)</span>;
   if (thongBao) return <span className="truncate font-semibold">Thông báo</span>;
   if (!hoSo) return <span className="truncate font-semibold">Hộp việc</span>;
   const ma =

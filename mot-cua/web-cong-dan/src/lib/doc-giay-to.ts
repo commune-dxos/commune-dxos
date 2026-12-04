@@ -33,6 +33,15 @@ export interface TruongMay {
 export interface KetQuaDocThu {
   loai: string;
   truong: Record<string, TruongMay>;
+  mo_hinh?: Record<string, string>;
+}
+
+interface TacVuDoc<T> {
+  tac_vu_id: string;
+  trang_thai: "dang_doc" | "xong" | "loi";
+  ket_qua?: T;
+  status?: number;
+  loi?: string;
 }
 
 export interface DocGiayTo {
@@ -81,6 +90,8 @@ export class ApiDocGiayTo {
     private readonly token: string,
     private readonly cauHinh: CauHinh = cauHinhMacDinh,
     private readonly goi: typeof fetch = (...a) => fetch(...a),
+    private readonly pollMs: number = 2000,
+    private readonly toiDaMs: number = 300_000,
   ) {}
 
   private gui<T>(duong: string, init: RequestInit) {
@@ -90,16 +101,43 @@ export class ApiDocGiayTo {
     return goiGateway<T>(this.cauHinh, this.goi, duong, { ...init, token: this.token });
   }
 
+  private async doiTacVu<T>(phanHoi: T | TacVuDoc<T>): Promise<T> {
+    if (!phanHoi || typeof phanHoi !== "object" || !("tac_vu_id" in phanHoi)) {
+      return phanHoi;
+    }
+    let trangThai: TacVuDoc<T> = phanHoi;
+    const han = Date.now() + this.toiDaMs;
+    while (trangThai.trang_thai === "dang_doc") {
+      if (Date.now() >= han) {
+        throw new LoiApi("Dịch vụ OCR đang bận hoặc xử lý quá lâu, vui lòng thử lại sau ít phút", 504);
+      }
+      if (this.pollMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, this.pollMs));
+      }
+      trangThai = await this.gui<TacVuDoc<T>>(`/files/doc-giay-to/tac-vu/${encodeURIComponent(trangThai.tac_vu_id)}`, {
+        method: "GET",
+      });
+    }
+    if (trangThai.trang_thai === "loi") {
+      throw new LoiApi(trangThai.loi || "Không đọc được giấy tờ", trangThai.status ?? 500);
+    }
+    return trangThai.ket_qua as T;
+  }
+
   layLoai() {
     return this.gui<Record<string, LoaiGiayTo>>("/files/doc-giay-to/loai", { method: "GET" });
   }
 
-  docThu(loai: string, anh: File) {
-    return this.gui<KetQuaDocThu>(`/files/doc-giay-to?loai=${encodeURIComponent(loai)}`, {
-      method: "POST",
-      headers: { "Content-Type": /\.png$/i.test(anh.name) ? "image/png" : "image/jpeg" },
-      body: anh,
-    });
+  async docThu(loai: string, anh: File) {
+    const kq = await this.gui<KetQuaDocThu | TacVuDoc<KetQuaDocThu>>(
+      `/files/doc-giay-to?loai=${encodeURIComponent(loai)}&nen=1`,
+      {
+        method: "POST",
+        headers: { "Content-Type": /\.png$/i.test(anh.name) ? "image/png" : "image/jpeg" },
+        body: anh,
+      },
+    );
+    return this.doiTacVu<KetQuaDocThu>(kq);
   }
 
   khai(tepId: string, truong: Record<string, string>) {
@@ -113,8 +151,11 @@ export class ApiDocGiayTo {
     );
   }
 
-  docLai(tepId: string) {
-    return this.json<DocGiayTo>(`/files/tep/${encodeURIComponent(tepId)}/doc`, {});
+  async docLai(tepId: string) {
+    const kq = await this.json<DocGiayTo | TacVuDoc<DocGiayTo>>(`/files/tep/${encodeURIComponent(tepId)}/doc`, {
+      nen: true,
+    });
+    return this.doiTacVu<DocGiayTo>(kq);
   }
 
   xacNhan(tepId: string, truong: Record<string, string>) {
