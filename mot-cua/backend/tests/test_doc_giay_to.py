@@ -235,6 +235,28 @@ class Endpoint(unittest.TestCase):
             th.call_args.kwargs["target"]()
         self.assertEqual(self.ghi[-1][1]["loi_doc"], "Chức năng đọc giấy tờ chưa bật")
 
+    def test_doc_thu_nen_va_doc_lai_nen(self):
+        main._TAC_VU_DOC.clear()
+        with mock.patch.object(main.threading, "Thread") as th:
+            st, kq = main.doc_thu("tk", claims("cong_dan", "sub-1"), Req(PNG, {"loai": "giay_to_tuy_than", "nen": "1"}))
+            self.assertEqual((st, kq["trang_thai"]), (202, "dang_doc"))
+            tid = kq["tac_vu_id"]
+            self.assertEqual(main.trang_thai_tac_vu_doc("tk", claims("cong_dan", "sub-1"), tid)[1]["trang_thai"], "dang_doc")
+            th.call_args.kwargs["target"]()
+        st, poll = main.trang_thai_tac_vu_doc("tk", claims("cong_dan", "sub-1"), tid)
+        self.assertEqual((st, poll["trang_thai"], poll["ket_qua"]["truong"]["ho_ten"]["gia_tri"]), (200, "xong", "Trần Văn Mẫu"))
+        with self.assertRaises(main.Loi) as e:
+            main.trang_thai_tac_vu_doc("tk", claims("cong_dan", "sub-2"), tid)
+        self.assertEqual(e.exception.status, 403)
+
+        with mock.patch.object(main, "goi_ocr", side_effect=main.Loi(504, "Quá giờ")), \
+                mock.patch.object(main.threading, "Thread") as th:
+            st, kq2 = main.doc_lai("tk", claims("can_bo", "sub-cb"), TID, nen=True)
+            self.assertEqual(st, 202)
+            th.call_args.kwargs["target"]()
+        _, poll2 = main.trang_thai_tac_vu_doc("tk", claims("can_bo", "sub-cb"), kq2["tac_vu_id"])
+        self.assertEqual((poll2["trang_thai"], poll2["status"], poll2["loi"]), ("loi", 504, "Quá giờ"))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -136,7 +136,14 @@ def _doc_json(body):
 
 
 def _get(url, token):
-    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}", "Accept": "application/json"})
+    req = urllib.request.Request(
+        url,
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/json",
+            "User-Agent": "commune-dxos-kiem-toan/1.0",
+        },
+    )
     with urllib.request.urlopen(req, timeout=30) as r:
         return _doc_json(r.read())
 

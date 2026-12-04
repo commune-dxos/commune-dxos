@@ -396,7 +396,7 @@ export function SoVanBan() {
         </CardContent>
       </Card>
 
-      <XacMinhPdf />
+      {vaiTro !== "lanh_dao" && <XacMinhPdf />}
     </div>
   );
 }
