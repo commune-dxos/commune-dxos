@@ -21,9 +21,11 @@
 
 <p align="center">
   <a href="https://commune.dzfullstack.com"><b>Demo</b></a> ·
-  <a href="https://commune-dxos.github.io/commune-dxos/en/"><b>Documentation</b></a> ·
+  <a href="https://commune.dzfullstack.com/can-bo"><b>Staff portal</b></a> ·
+  <a href="https://commune.dzfullstack.com/bao-cao/"><b>Dashboard</b></a> ·
   <a href="https://github.com/commune-dxos/commune-dxos/releases/latest"><b>Download Android APK</b></a> ·
-  <a href="docs/thu-nghiem.md"><b>Trial guide (Vietnamese)</b></a>
+  <a href="https://testflight.apple.com/join/3uF5cMjk"><b>iOS TestFlight</b></a> ·
+  <a href="https://commune-dxos.github.io/commune-dxos/en/"><b>Documentation</b></a>
 </p>
 
 <p align="center">
@@ -316,9 +318,9 @@ Optional profiles: `make up-bi` (dashboard), `make up-ocr` (document reading), `
 
 ### Mobile app
 
-- **Download the APK:** every [release](https://github.com/commune-dxos/commune-dxos/releases) from v0.11.0 includes `mot-cua-xa-X.Y.Z-debug.apk`, verifiable with the release's `SHA256SUMS`. Install on Android 7.0 or later; the app points to the public demo. Citizen guide (Vietnamese): [`docs/cai-app.md`](docs/cai-app.md).
+- **Android (APK):** every [release](https://github.com/commune-dxos/commune-dxos/releases/latest) from v0.11.0 includes `mot-cua-xa-X.Y.Z-debug.apk`, verifiable with the release's `SHA256SUMS`. Install on Android 7.0 or later; the app points to the public demo. Citizen guide (Vietnamese): [`docs/cai-app.md`](docs/cai-app.md).
+- **iOS (TestFlight Public Beta — `Commune DX-OS`):** install on iPhone/iPad via the [TestFlight Public Link](https://testflight.apple.com/join/3uF5cMjk) (build `0.13.0 (1300)`).
 - **Build for Android:** Node ≥ 22, JDK 17, Android SDK; `cd mot-cua/di-dong && corepack enable && yarn install --frozen-lockfile && yarn apk:debug`.
-- **iOS:** the Xcode project `mot-cua/di-dong/ios/` is on the `develop` branch and builds with Xcode and CocoaPods on a Mac; no iOS build has been released yet.
 - Pointing the app at a local stack, building for iOS (Vietnamese): [`mot-cua/di-dong/README.md`](mot-cua/di-dong/README.md).
 
 ### Stop and remove data
@@ -331,7 +333,17 @@ rm .data/openbao/commune.json              # only to re-initialise secrets from 
 
 ## Demo
 
-**Public demo:** <https://commune.dzfullstack.com>. It runs the `core` and `bi` profiles: citizen portal, staff portal, lookup, `/bao-cao/` dashboard; Q&A is search-only, the language-model assistant is not enabled. All data is fake.
+All public demo deployments (running `core` and `bi` profiles, fake sample data):
+
+| Surface | URL | Notes |
+|---|---|---|
+| **Citizen portal** | https://commune.dzfullstack.com | Procedure catalogue, online applications, document OCR |
+| **Application lookup** | https://commune.dzfullstack.com/tra-cuu | Progress tracking by application code + last 4 phone digits |
+| **Staff portal** | https://commune.dzfullstack.com/can-bo | Inbox, review, sign-off, registry (password + OTP) |
+| **BI Dashboard** | https://commune.dzfullstack.com/bao-cao/ | Superset analytics on volume & SLA deadlines |
+| **Android App (APK)** | https://github.com/commune-dxos/commune-dxos/releases/latest | `mot-cua-xa-0.13.2-debug.apk` + `SHA256SUMS` |
+| **iOS App (TestFlight)** | https://testflight.apple.com/join/3uF5cMjk | `Commune DX-OS` Public Beta (`0.13.0 (1300)`) |
+| **Documentation** | https://commune-dxos.github.io/commune-dxos/en/ | MkDocs documentation (Vietnamese & English) |
 
 Trial accounts are handed out by the team during trial sessions and are not published. The six role-based trial tasks and how to send feedback with the **Phản hồi dùng thử** (trial feedback) issue template: [`docs/thu-nghiem.md`](docs/thu-nghiem.md) (Vietnamese).
 

@@ -21,9 +21,11 @@ Tiếng Việt | [English](README.en.md)
 
 <p align="center">
   <a href="https://commune.dzfullstack.com"><b>Demo</b></a> ·
-  <a href="https://commune-dxos.github.io/commune-dxos/"><b>Tài liệu</b></a> ·
+  <a href="https://commune.dzfullstack.com/can-bo"><b>Cổng cán bộ</b></a> ·
+  <a href="https://commune.dzfullstack.com/bao-cao/"><b>Báo cáo</b></a> ·
   <a href="https://github.com/commune-dxos/commune-dxos/releases/latest"><b>Tải APK Android</b></a> ·
-  <a href="docs/thu-nghiem.md"><b>Hướng dẫn dùng thử</b></a>
+  <a href="https://testflight.apple.com/join/3uF5cMjk"><b>iOS TestFlight</b></a> ·
+  <a href="https://commune-dxos.github.io/commune-dxos/"><b>Tài liệu</b></a>
 </p>
 
 <p align="center">
@@ -314,9 +316,9 @@ Profile tùy chọn: `make up-bi` (dashboard), `make up-ocr` (đọc giấy tờ
 
 ### App di động
 
-- **Tải APK:** mỗi [Release](https://github.com/commune-dxos/commune-dxos/releases) từ v0.11.0 có tệp `mot-cua-xa-X.Y.Z-debug.apk`, kiểm bằng `SHA256SUMS` cùng Release. Cài lên Android 7.0 trở lên; app trỏ sẵn bản demo. Hướng dẫn cho người dân: [`docs/cai-app.md`](docs/cai-app.md).
+- **Android (APK):** mỗi [Release](https://github.com/commune-dxos/commune-dxos/releases/latest) từ v0.11.0 có tệp `mot-cua-xa-X.Y.Z-debug.apk`, kiểm bằng `SHA256SUMS` cùng Release. Cài lên Android 7.0 trở lên; app trỏ sẵn bản demo. Hướng dẫn cho người dân: [`docs/cai-app.md`](docs/cai-app.md).
+- **iOS (TestFlight Public Beta — `Commune DX-OS`):** cài thử trên iPhone/iPad qua [TestFlight Public Link](https://testflight.apple.com/join/3uF5cMjk) (bản build `0.13.0 (1300)`).
 - **Tự build Android:** Node ≥ 22, JDK 17, Android SDK; `cd mot-cua/di-dong && corepack enable && yarn install --frozen-lockfile && yarn apk:debug`.
-- **iOS:** dự án Xcode `mot-cua/di-dong/ios/` có trên nhánh `develop`, build bằng Xcode và CocoaPods trên máy Mac; chưa phát hành bản iOS.
 - Trỏ máy local, build iOS: [`mot-cua/di-dong/README.md`](mot-cua/di-dong/README.md).
 
 ### Dừng và xóa dữ liệu
@@ -329,7 +331,17 @@ rm .data/openbao/commune.json              # chỉ khi muốn khởi tạo lại
 
 ## Demo
 
-**Bản demo công khai:** <https://commune.dzfullstack.com>. Chạy profile `core` và `bi`: cổng công dân, cổng cán bộ, tra cứu, dashboard `/bao-cao/`; hỏi đáp chỉ tìm kiếm, chưa bật trợ lý dùng mô hình ngôn ngữ. Mọi dữ liệu là dữ liệu giả.
+Tất cả địa chỉ triển khai công khai (chạy profile `core` và `bi`, dữ liệu mẫu giả):
+
+| Hạng mục | Địa chỉ | Ghi chú |
+|---|---|---|
+| **Cổng công dân** | https://commune.dzfullstack.com | Danh mục thủ tục, nộp hồ sơ trực tuyến, OCR giấy tờ |
+| **Tra cứu hồ sơ** | https://commune.dzfullstack.com/tra-cuu | Tra cứu tiến độ bằng mã hồ sơ + 4 số cuối SĐT |
+| **Cổng cán bộ** | https://commune.dzfullstack.com/can-bo | Hộp việc, thẩm định, ký duyệt, sổ văn bản (mật khẩu + OTP) |
+| **Dashboard báo cáo** | https://commune.dzfullstack.com/bao-cao/ | Superset BI thống kê hồ sơ & hạn giải quyết |
+| **App Android (APK)** | https://github.com/commune-dxos/commune-dxos/releases/latest | Tệp `mot-cua-xa-0.13.2-debug.apk` kèm `SHA256SUMS` |
+| **App iOS (TestFlight)** | https://testflight.apple.com/join/3uF5cMjk | Bản Public Beta `Commune DX-OS` (`0.13.0 (1300)`) |
+| **Trang tài liệu** | https://commune-dxos.github.io/commune-dxos/ | Tài liệu MkDocs tiếng Việt & tiếng Anh |
 
 Tài khoản thử do đội cấp trong buổi dùng thử, không đăng công khai. Sáu nhiệm vụ theo vai và cách gửi phản hồi bằng mẫu issue **Phản hồi dùng thử**: [`docs/thu-nghiem.md`](docs/thu-nghiem.md).
 
